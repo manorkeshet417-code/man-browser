@@ -3,6 +3,28 @@
    To add a release: put a new entry at the TOP of CHANGELOG and bump "version" in package.json. */
 const CHANGELOG = [
   {
+    version: '2.0.0',
+    date: '2026-12-28',
+    items: [
+      { icon: '🚀', en: ['We’re back, with a new engine', 'Man Browser now runs on a much newer Chromium, with newer web features and all the security fixes since then.'],
+        he: ['חזרנו, עם מנוע חדש', 'Man Browser רץ עכשיו על Chromium חדש בהרבה, עם תכונות רשת חדשות וכל תיקוני האבטחה שיצאו מאז.'] },
+      { icon: '🛑', en: ['Popup blocker', 'Windows that open by themselves are blocked. Sign-in and payment windows you click on now work properly.'],
+        he: ['חוסם חלונות קופצים', 'חלונות שנפתחים לבד נחסמים. חלונות התחברות ותשלום שלוחצים עליהם עובדים עכשיו כמו שצריך.'] },
+      { icon: '🛡️', en: ['Ad blocker per site', 'A site doesn’t work with the blocker? Click the shield and turn it off only there.'],
+        he: ['חוסם פרסומות לכל אתר בנפרד', 'אתר לא עובד עם החוסם? לוחצים על המגן ומכבים רק שם.'] },
+      { icon: '⬇️', en: ['Downloads are remembered', 'The downloads list stays after closing the browser, and you’re warned before closing in the middle of a download.'],
+        he: ['ההורדות נשמרות', 'רשימת ההורדות נשארת גם אחרי שסוגרים, ומקבלים אזהרה לפני סגירה באמצע הורדה.'] },
+      { icon: '🔑', en: ['Your free domains are safer', 'Clearing browsing data no longer loses the key to your sites, and it’s encrypted on your computer.'],
+        he: ['הדומיינים החינמיים מוגנים יותר', 'ניקוי נתוני גלישה כבר לא מוחק את המפתח של האתרים, והוא מוצפן במחשב.'] },
+      { icon: '⌨️', en: ['Shortcuts work in Hebrew', 'Ctrl+T, Ctrl+W and the rest work with any keyboard language. New: Ctrl+U shows the page source.'],
+        he: ['קיצורי מקלדת בעברית', 'Ctrl+T, Ctrl+W וכל השאר עובדים בכל שפת מקלדת. חדש: Ctrl+U מציג את קוד המקור.'] },
+      { icon: '🔍', en: ['Zoom and window are remembered', 'Every site keeps its own zoom, and the window opens where you left it.'],
+        he: ['הזום והחלון נשמרים', 'כל אתר זוכר את הזום שלו, והחלון נפתח איפה שהשארתם אותו.'] },
+      { icon: '👤', en: ['Delete your account', 'Account → Delete account removes your account and mailbox right away.'],
+        he: ['מחיקת חשבון', 'חשבון ← מחיקת החשבון מוחק מיד את החשבון ואת תיבת הדואר.'] },
+    ],
+  },
+  {
     version: '1.9.0',
     date: '2026-11-20',
     items: [

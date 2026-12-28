@@ -7,3 +7,9 @@ workers_dev = true
 binding = "DB"
 database_name = "manstudio-domains"
 database_id = "8aff7e24-f60b-4b62-a1c7-97681d1ae2c1"
+
+# at most 15 calls a minute of each sensitive kind (sign in, new account, report...) from one address
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+simple = { limit = 15, period = 60 }

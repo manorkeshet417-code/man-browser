@@ -35,11 +35,13 @@ const WEB = [
   ['YouTube', 'https://www.youtube.com/results?search_query='],
 ];
 
-async function sitesResults(q) {
+let seq = 0; // only the newest search may show its results
+async function sitesResults(q, my) {
   const box = $('#sites');
   box.innerHTML = '';
   let rows = [];
   try { rows = await (await fetch(`${API}/search?q=${encodeURIComponent(q)}`)).json(); } catch { /* offline */ }
+  if (my !== seq) return;
   if (!Array.isArray(rows) || !rows.length) { box.innerHTML = `<p class="none">${esc(L.noSites)}</p>`; return; }
   for (const r of rows) {
     const url = `man://${r.domain}/${r.path || ''}`;
@@ -53,7 +55,7 @@ async function sitesResults(q) {
   }
 }
 
-async function wikiResults(q) {
+async function wikiResults(q, my) {
   const box = $('#wiki');
   box.innerHTML = '';
   let hits = [];
@@ -61,13 +63,13 @@ async function wikiResults(q) {
     const u = `https://${lang}.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=5&srsearch=${encodeURIComponent(q)}`;
     hits = ((await (await fetch(u)).json()).query || {}).search || [];
   } catch { /* offline */ }
+  if (my !== seq) return;
   if (!hits.length) { box.innerHTML = `<p class="none">${esc(L.noWiki)}</p>`; return; }
   for (const h of hits) {
     const url = `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(h.title.replace(/ /g, '_'))}`;
     // Wikipedia's snippet has <span class="searchmatch">…</span>: keep only the text and bold the matches
-    const tmp = document.createElement('div');
-    tmp.innerHTML = String(h.snippet || '').replace(/<span class="searchmatch">/g, '[[').replace(/<\/span>/g, ']]');
-    const snip = esc(tmp.textContent).replace(/\[\[/g, '<b>').replace(/\]\]/g, '</b>');
+    const doc = new DOMParser().parseFromString(String(h.snippet || '').replace(/<span class="searchmatch">/g, '[[').replace(/<\/span>/g, ']]'), 'text/html');
+    const snip = esc(doc.body.textContent).replace(/\[\[/g, '<b>').replace(/\]\]/g, '</b>');
     const div = document.createElement('div');
     div.className = 'res';
     div.innerHTML = `<span class="url">${lang}.wikipedia.org</span><a class="title" href="${esc(url)}">${esc(h.title)}</a><div class="snip">${snip}…</div>`;
@@ -93,8 +95,9 @@ function run(q) {
   if (!q) return;
   document.title = `${q} - Man Search`;
   $('#q').value = q;
-  sitesResults(q);
-  wikiResults(q);
+  seq++;
+  sitesResults(q, seq);
+  wikiResults(q, seq);
   webButtons(q);
 }
 

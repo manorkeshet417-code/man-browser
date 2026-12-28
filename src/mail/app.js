@@ -11,20 +11,22 @@ const T = {
     send: 'Send', cancel: 'Cancel', sentOk: 'Sent ✓', deleted: 'Deleted', you: 'You', confirmDel: 'Delete this message?',
     err_no_such_address: 'There’s no Man Mail address like that. Check the spelling (name@man.mail).', err_empty: 'Write something first.',
     err_too_long: 'The message is too long (up to 20,000 characters).', err_too_many: 'You sent 50 messages today. Try again tomorrow.',
-    err_signed_out: 'You were signed out. Sign in again.', err_server: 'Something went wrong. Try again.' },
+    err_signed_out: 'You were signed out. Sign in again.', err_server: 'Something went wrong. Try again.',
+    err_offline: 'No connection. Try again in a moment.', err_slow_down: 'Too fast. Wait a minute and try again.' },
   he: { soText: 'צריך להתחבר לחשבון Man Browser כדי להשתמש בתיבת הדואר.', soBtn: 'התחברות', compose: '+ הודעה חדשה', inbox: 'דואר נכנס', sent: 'נשלחו',
     empty: 'בחרו הודעה', noMail: 'עוד אין כאן הודעות.', reply: 'תשובה', del: 'מחיקה', newMsg: 'הודעה חדשה', to: 'אל', subject: 'נושא',
     send: 'שליחה', cancel: 'ביטול', sentOk: 'נשלח ✓', deleted: 'נמחק', you: 'את/ה', confirmDel: 'למחוק את ההודעה?',
     err_no_such_address: 'אין כתובת Man Mail כזאת. בדקו את הכתיב (name@man.mail).', err_empty: 'כתבו משהו קודם.',
     err_too_long: 'ההודעה ארוכה מדי (עד 20,000 תווים).', err_too_many: 'שלחת היום 50 הודעות. נסו שוב מחר.',
-    err_signed_out: 'התנתקת. התחבר/י שוב.', err_server: 'משהו השתבש. נסו שוב.' },
+    err_signed_out: 'התנתקת. התחבר/י שוב.', err_server: 'משהו השתבש. נסו שוב.',
+    err_offline: 'אין חיבור. נסו שוב בעוד רגע.', err_slow_down: 'מהר מדי. חכו דקה ונסו שוב.' },
 }[lang];
 for (const [id, k] of [['so-text', 'soText'], ['so-btn', 'soBtn'], ['compose-btn', 'compose'], ['l-inbox', 'inbox'], ['l-sent', 'sent'],
   ['empty', 'empty'], ['r-reply', 'reply'], ['r-delete', 'del'], ['l-to', 'to'], ['l-subject', 'subject'], ['c-send', 'send'], ['c-cancel', 'cancel']]) $('#' + id).textContent = T[k];
 
 let session = null, me = '', box = 'inbox', mails = [], openId = null;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const rpc = (fn, body) => fetch(`${API}/rpc/${fn}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: session, ...body }) }).then(r => r.json());
+const rpc = (fn, body) => fetch(`${API}/rpc/${fn}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: session, ...body }) }).then(r => r.json()).catch(() => ({ error: 'offline' }));
 const when = iso => {
   const d = new Date(iso), now = new Date(), loc = lang === 'he' ? 'he-IL' : 'en-US';
   return d.toDateString() === now.toDateString() ? d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString(loc, { day: 'numeric', month: 'short' });
@@ -41,6 +43,7 @@ function show(which) { // 'empty' | 'read' | 'compose'
 async function loadList() {
   const r = await rpc('mail_inbox', { box });
   if (r.error === 'signed_out') return signedOut();
+  if (r.error) return toast(T['err_' + r.error] || T.err_server); // keep showing what we have
   mails = r.mails || [];
   const list = $('#list');
   list.innerHTML = '';
@@ -59,7 +62,7 @@ async function loadList() {
 
 async function openMail(id) {
   const r = await rpc('mail_get', { id });
-  if (!r.ok) return;
+  if (!r.ok) return toast(T['err_' + r.error] || T.err_server);
   openId = id;
   const m = r.mail;
   $('#r-subject').textContent = m.subject;
@@ -72,12 +75,12 @@ async function openMail(id) {
     `\n\n— ${m.from_name}, ${new Date(m.created_at).toLocaleString()}:\n> ` + m.body.split('\n').join('\n> '));
   $('#r-delete').onclick = async () => {
     if (!confirm(T.confirmDel)) return;
-    await rpc('mail_delete', { id: m.id });
+    const d = await rpc('mail_delete', { id: m.id });
+    if (!d.ok) return toast(T['err_' + d.error] || T.err_server);
     openId = null; show('empty'); toast(T.deleted); loadList();
   };
   show('read');
   loadList();
-  location.hash = ''; // keep the address clean
   ping();
 }
 

@@ -19,6 +19,8 @@ const DEV_UNAME = 'manstudio';   // "Man Studio", "man studio", "ManStudio"... a
 const MAX_FAILED = 10;           // wrong passwords before a short lock
 const LOCK_MINUTES = 15;
 
+const LIMITED = new Set(['acct_signup', 'acct_login', 'acct_reset', 'acct_delete', 'acct_change_password', 'acct_recovery_new', 'mail_send', 'mb_report', 'mb_site_register']);
+
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, GET, PUT, DELETE, OPTIONS',
@@ -282,7 +284,7 @@ function streamSite(db, key, row) {
       if (row.chunks === 0) { ctrl.enqueue(enc.encode(row.html)); ctrl.close(); return; }
       if (i >= row.chunks) { ctrl.close(); return; }
       const r = await db.prepare('SELECT data FROM site_chunks WHERE domain = ? AND idx = ?').bind(key, i++).first();
-      if (!r) return;
+      if (!r) { ctrl.error(new Error('missing piece')); return; } // returning quietly left the page loading forever
       ctrl.enqueue(typeof r.data === 'string' ? enc.encode(r.data) : new Uint8Array(r.data));
     },
   });
@@ -432,6 +434,26 @@ const RPC = {
     if (!u) return { error: 'signed_out' };
     const { n } = await db.prepare('SELECT COUNT(*) AS n FROM mails WHERE to_uname = ? AND read = 0 AND deleted = 0').bind(u.uname).first();
     return { ok: true, unread: n };
+  },
+
+  // delete the account for good (needs the password). Free sites belong to the owner key, not to the account, so they stay.
+  async acct_delete(db, a) {
+    const u = await userFromToken(db, a.token);
+    if (!u) return { error: 'signed_out' };
+    if (u.role === 'dev') return { error: 'dev' };
+    const full = await db.prepare('SELECT * FROM users WHERE id = ?').bind(u.id).first();
+    if (full.locked_until && full.locked_until > now()) return { error: 'locked' };
+    if (!sameHex(await pbkdf2(String(a.password ?? ''), full.salt, full.iterations), full.pass_hash)) return { error: await wrongTry(db, full) };
+    await db.batch([
+      // whoever takes this name later must never see the old mail; the other person keeps their own copy
+      db.prepare('UPDATE mails SET deleted = 1 WHERE to_uname = ?').bind(u.uname),
+      db.prepare('UPDATE mails SET sender_deleted = 1 WHERE from_uname = ?').bind(u.uname),
+      db.prepare('DELETE FROM mails WHERE (to_uname = ? OR from_uname = ?) AND deleted = 1 AND (sender_deleted = 1 OR from_uname IS NULL)').bind(u.uname, u.uname),
+      db.prepare('UPDATE reports SET reporter = NULL WHERE reporter = ?').bind(u.uname),
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id),
+      db.prepare('DELETE FROM users WHERE id = ?').bind(u.id),
+    ]);
+    return { ok: true };
   },
 
   async acct_logout(db, a) {
@@ -664,7 +686,7 @@ export default {
     }
 
     const m = /^\/rpc\/([a-z_]+)$/.exec(url.pathname);
-    if (!m || req.method !== 'POST' || !RPC[m[1]]) return json({ error: 'not_found' }, 404);
+    if (!m || req.method !== 'POST' || !Object.hasOwn(RPC, m[1])) return json({ error: 'not_found' }, 404);
     const size = Number(req.headers.get('content-length') || 0);
     if (size > MAX_BODY) { console.log('rejected: request too big', m[1], size); return json({ error: 'too_big', limit: MAX_HTML }, 413); }
 
@@ -672,6 +694,11 @@ export default {
     try { args = await req.json(); } catch { console.log('rejected: bad json', m[1], size); return json({ error: 'bad_json' }, 400); }
     if (!args || typeof args !== 'object') args = {};
     try {
+      // Too many sign-ins, new accounts or new sites from one connection. The address is only used for counting; it isn't stored.
+      if (env.LIMITER && LIMITED.has(m[1])) {
+        const { success } = await env.LIMITER.limit({ key: `${m[1]}:${req.headers.get('cf-connecting-ip') || ''}` });
+        if (!success) return json(m[1] === 'mb_site_register' ? 'slow_down' : { error: 'slow_down' });
+      }
       return json(await RPC[m[1]](env.DB, args));
     } catch (e) {
       console.log('server error', m[1], String(e && e.message));

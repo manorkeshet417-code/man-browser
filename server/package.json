@@ -8,6 +8,6 @@
     "schema": "wrangler d1 execute manstudio-domains --remote --file=schema.sql"
   },
   "devDependencies": {
-    "wrangler": "4.20.0"
+    "wrangler": "4.177.0"
   }
 }

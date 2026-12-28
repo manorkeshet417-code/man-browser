@@ -109,7 +109,12 @@ const I18N = {
     internalSite: 'Free Man Studio domain — works inside Man Browser', freeDomains: 'Free domains (manstudio.domain)',
     hubMenu: 'All of Man Browser (browser.domain)', reportSite: 'Report this site…',
     legalNote: 'By creating an account you agree to the Terms of Use and Privacy Policy.', terms: 'Terms of Use', privacy: 'Privacy Policy',
-    siteResults: 'Man Browser sites in search results', siteResultsHint: 'On Google, Bing and others, matching Man Browser sites appear at the top',
+    siteResults: 'Man Browser sites in search results', siteResultsHint: 'On Google, Bing and others, matching Man Browser sites appear at the top (never in incognito)',
+    popupBlocked: 'Popup blocked: {n}', crashed: 'This page crashed', crashedText: 'Something went wrong while showing this page.', searchFor: 'Search for “{n}”',
+    fileMissing: 'The file was moved or deleted', clearList: 'Clear list', adblockSite: 'Block ads on {n}', viewSource: 'View page source',
+    clearQ: 'Clear history, cookies and site data? You’ll be signed out of websites. Your free domains and Man Browser account stay.',
+    deleteAccount: 'Delete account', deleteText: 'This deletes your account and your mailbox for good. Messages you already sent stay with the people who got them. Your free sites stay: they belong to your owner key, and you can delete them at manstudio.domain.',
+    deleteBtn: 'Delete my account', accountDeleted: 'Your account was deleted', err_slow_down: 'Too many tries. Wait a minute and try again.', err_dev: 'The Man Studio account can’t be deleted here.',
   },
   he: {
     newTab: 'כרטיסייה חדשה', back: 'אחורה', forward: 'קדימה', reload: 'רענון', stop: 'עצירה', home: 'דף הבית',
@@ -160,7 +165,12 @@ const I18N = {
     internalSite: 'דומיין חינמי של Man Studio — עובד בתוך Man Browser', freeDomains: 'דומיינים בחינם (manstudio.domain)',
     hubMenu: 'כל Man Browser (browser.domain)', reportSite: 'דיווח על האתר הזה…',
     legalNote: 'כשיוצרים חשבון מסכימים לתנאי השימוש ולמדיניות הפרטיות.', terms: 'תנאי שימוש', privacy: 'מדיניות פרטיות',
-    siteResults: 'אתרי Man Browser בתוצאות החיפוש', siteResultsHint: 'בגוגל, Bing ואחרים, אתרי Man Browser שמתאימים מופיעים למעלה',
+    siteResults: 'אתרי Man Browser בתוצאות החיפוש', siteResultsHint: 'בגוגל, Bing ואחרים, אתרי Man Browser שמתאימים מופיעים למעלה (אף פעם לא בגלישה בסתר)',
+    popupBlocked: 'נחסם חלון קופץ: {n}', crashed: 'הדף הזה קרס', crashedText: 'משהו השתבש בהצגת הדף.', searchFor: 'חיפוש "{n}"',
+    fileMissing: 'הקובץ הועבר או נמחק', clearList: 'ניקוי הרשימה', adblockSite: 'חסימת פרסומות ב-{n}', viewSource: 'הצגת קוד המקור',
+    clearQ: 'למחוק היסטוריה, עוגיות ונתוני אתרים? תתנתקו מהאתרים. הדומיינים החינמיים וחשבון Man Browser נשארים.',
+    deleteAccount: 'מחיקת החשבון', deleteText: 'החשבון ותיבת הדואר יימחקו לתמיד. הודעות שכבר שלחת נשארות אצל מי שקיבל אותן. האתרים החינמיים נשארים: הם שייכים למפתח הבעלים, ואפשר למחוק אותם ב-manstudio.domain.',
+    deleteBtn: 'למחוק את החשבון שלי', accountDeleted: 'החשבון נמחק', err_slow_down: 'יותר מדי ניסיונות. חכו דקה ונסו שוב.', err_dev: 'אי אפשר למחוק מכאן את החשבון של Man Studio.',
   },
 };
 
@@ -214,7 +224,7 @@ function toUrl(input) {
   const q = String(input || '').trim();
   if (!q) return null;
   if (/^(https?|file|ftp|man):\/\//i.test(q) || /^(view-source|data|about|chrome|blob):/i.test(q)) return q;
-  if (/^[a-z0-9.-]+\.domain(\/.*)?$/i.test(q)) return 'man://' + q.toLowerCase();
+  if (/^[a-z0-9.-]+\.domain(\/.*)?$/i.test(q)) return 'man://' + q.replace(/^[^/]+/, h => h.toLowerCase());
   if (/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/.*)?$/i.test(q)) return 'http://' + q;
   if (/^\d{1,3}(\.\d{1,3}){3}(:\d+)?(\/.*)?$/.test(q)) return 'http://' + q;
   if (!/\s/.test(q) && /^[^\s/?#]+\.[a-z]{2,}(:\d+)?([/?#].*)?$/i.test(q)) return 'https://' + q;
@@ -341,7 +351,7 @@ function showActive() {
   if (!active) return;
   for (const tb of tabs) {
     tb.el.classList.toggle('active', tb === active);
-    if (tb.wv) tb.wv.classList.toggle('show', tb === active && !tb.isNew);
+    if (tb.wv) tb.wv.classList.toggle('show', tb === active && !tb.isNew && !(tb.error && tb.error.crashed));
   }
   $('#newtab').hidden = !active.isNew;
   if (active.isNew) renderNewTab();
@@ -357,23 +367,24 @@ function closeTab(tab) {
   tabs.splice(i, 1);
   tab.el.remove();
   if (tab.wv) tab.wv.remove();
-  if (!tabs.length) { saveSession(true); window.close(); return; }
+  if (!tabs.length) { active = null; saveSession(true); window.close(); return; }
   if (active === tab) { active = null; select(tabs[Math.min(i, tabs.length - 1)]); }
   saveSession();
 }
 
 /* Free Man Studio domains: if such a name doesn't exist on the real internet, load it from man://
    Keep the endings in sync with main.js, server/src/index.js and src/registrar/app.js. */
-const INTERNAL_RE = /^https?:\/\/([a-z0-9.-]+\.(?:fun|com|net|org|io|app|dev|xyz|site|online|game|me|blog|art|club|store|tech|co\.ms|ms|man|web|domain))(?::\d+)?(\/[^#]*)?/i;
-const toMan = (host, p) => `man://${host.toLowerCase()}${p || '/'}`;
+const INTERNAL_RE = /^https?:\/\/([a-z0-9.-]+\.(?:fun|com|net|org|io|app|dev|xyz|site|online|game|me|blog|art|club|store|tech|co\.ms|ms|man|web|domain))(?::\d+)?(?=[/?#]|$)([/?][^#]*)?(#.*)?$/i; // the name must end there: x.app.link is not x.app
+const toMan = (host, p, hash) => `man://${host.toLowerCase()}${!p ? '/' : p[0] === '?' ? '/' + p : p}${hash || ''}`;
 const displayUrl = u => (/^man:\/\//i.test(u) ? prettyUrl(u.slice(6)).replace(/\/$/, '') : prettyUrl(u));
 
 function navigate(tab, input) {
   const url = toUrl(input);
   if (!url || !tab) return;
+  tab.typed = /^[a-z]+:/i.test(String(input).trim()) ? '' : String(input).trim(); // "node.js" isn't a site: the error page offers a search
   const m = INTERNAL_RE.exec(url);
   if (!m) return loadIn(tab, url);
-  api.resolve(m[1]).then(kind => loadIn(tab, kind === 'man' ? toMan(m[1], m[2]) : url), () => loadIn(tab, url));
+  api.resolve(m[1]).then(kind => loadIn(tab, kind === 'man' ? toMan(m[1], m[2], m[3]) : url), () => loadIn(tab, url));
 }
 function loadIn(tab, url) {
   if (!tabs.includes(tab)) return;
@@ -395,6 +406,7 @@ function ensureWebview(tab) {
   const isActive = () => tab === active;
   const isWeb = u => /^(https?|man):/i.test(u);
 
+  wv.addEventListener('did-attach', () => { tab.wcid = wv.getWebContentsId(); }); // before the page loads, so its first blocked ads are counted
   wv.addEventListener('dom-ready', () => {
     if (!tab.ready) { tab.ready = true; tab.wcid = wv.getWebContentsId(); }
     applyZoom(tab);
@@ -411,7 +423,9 @@ function ensureWebview(tab) {
   });
   wv.addEventListener('did-navigate', e => {
     if (hostOf(e.url) !== hostOf(tab.url)) tab.favicon = null;
-    tab.url = e.url; tab.blocked = 0;
+    tab.url = e.url; tab.blocked = 0; tab.audible = false;
+    if (/^man:/i.test(e.url)) tab._manTried = null;
+    tab.zoom = zoomFor(e.url); applyZoom(tab);
     renderTab(tab);
     if (!INCOG && isWeb(e.url)) api.historyAdd(e.url, '');
     if (isActive()) updateToolbar();
@@ -442,12 +456,12 @@ function ensureWebview(tab) {
     const m = INTERNAL_RE.exec(e.validatedURL || '');
     if ((e.errorCode === -105 || e.errorCode === -137) && m && tab._manTried !== m[1]) {
       tab._manTried = m[1]; // a link to a free domain inside a page
-      wv.loadURL(toMan(m[1], m[2])).catch(() => {});
+      wv.loadURL(toMan(m[1], m[2], m[3])).catch(() => {});
       return;
     }
-    tab.error = { code: e.errorCode, desc: e.errorDescription, url: e.validatedURL || tab.url };
+    tab.error = { code: e.errorCode, desc: e.errorDescription, url: e.validatedURL || tab.url, typed: tab.typed };
     tab.loading = false; renderTab(tab);
-    if (isActive()) renderError();
+    if (isActive()) { renderError(); updateToolbar(); }
   });
   wv.addEventListener('found-in-page', e => {
     if (isActive()) $('#find-count').textContent = `${e.result.activeMatchOrdinal || 0}/${e.result.matches || 0}`;
@@ -473,7 +487,7 @@ function searchQueryOf(u) {
   return null;
 }
 async function injectManSites(tab) {
-  if (S.settings.siteResults === false || !tab.wv || !tab.ready) return;
+  if (INCOG || S.settings.siteResults === false || !tab.wv || !tab.ready) return; // incognito searches are never sent to our server
   const url = tab.url, q = searchQueryOf(url);
   if (!q) return;
   const results = await api.manSearch(q);
@@ -583,10 +597,10 @@ function updateToolbar() {
   if (document.activeElement !== addr) addr.value = tab.isNew ? '' : displayUrl(tab.url);
 
   const lock = $('#lock'), u = tab.isNew ? '' : tab.url;
-  const kind = /^https:/i.test(u) ? 'lock' : /^http:/i.test(u) ? 'warn' : /^man:/i.test(u) ? 'spark' : 'search';
+  const kind = tab.error && !tab.isNew ? 'warn' : /^https:/i.test(u) ? 'lock' : /^http:/i.test(u) ? 'warn' : /^man:/i.test(u) ? 'spark' : 'search';
   if (lock.dataset.icon !== kind) setIcon(lock, kind);
   lock.className = { lock: 'secure', warn: 'insecure', spark: 'internal' }[kind] || '';
-  lock.title = { lock: t('secure'), warn: t('notSecure'), spark: t('internalSite') }[kind] || '';
+  lock.title = { lock: t('secure'), warn: t(tab.error ? 'errTitle' : 'notSecure'), spark: t('internalSite') }[kind] || '';
 
   const bm = !tab.isNew && S.bookmarks.some(b => b.url === tab.url);
   const star = $('#star');
@@ -604,7 +618,7 @@ function updateToolbar() {
 function updateShield() {
   const s = $('#shield'), tab = active;
   s.hidden = !tab || tab.isNew;
-  s.classList.toggle('off', !S.settings.adblock);
+  s.classList.toggle('off', !S.settings.adblock || (!!tab && adblockOffHere(tab)));
   $('#shield-count').textContent = S.settings.adblock && tab && tab.blocked ? tab.blocked : '';
   s.title = t('blocked');
 }
@@ -618,9 +632,12 @@ function renderError() {
   const er = active && !active.isNew && active.error;
   box.hidden = !er;
   if (!er) return;
-  $('#err-title').textContent = t('errTitle');
+  $('#err-title').textContent = t(er.crashed ? 'crashed' : 'errTitle');
   $('#err-host').textContent = hostOf(er.url) || er.url;
-  $('#err-desc').textContent = `${er.desc || 'ERROR'} (${er.code})`;
+  $('#err-desc').textContent = er.crashed ? t('crashedText') : `${er.desc || 'ERROR'} (${er.code})`;
+  const sb = $('#err-search'), canSearch = er.code === -105 && er.typed;
+  sb.hidden = !canSearch;
+  if (canSearch) sb.textContent = t('searchFor', er.typed);
   $('#err-retry').textContent = t('retry');
 }
 
@@ -641,15 +658,23 @@ function reload(hard) {
   const tab = active;
   if (!tab || !tab.wv || tab.isNew || !tab.ready) return;
   if (tab.loading) return tab.wv.stop();
-  if (tab.error) { const u = tab.error.url; tab.error = null; renderError(); tab.wv.loadURL(u).catch(() => {}); return; }
+  if (tab.error) { const u = tab.error.url; tab.error = null; showActive(); tab.wv.loadURL(u).catch(() => {}); return; }
   if (hard) tab.wv.reloadIgnoringCache(); else tab.wv.reload();
 }
 function applyZoom(tab) { if (tab.wv && tab.ready) tab.wv.setZoomFactor(ZOOMS[tab.zoom]); }
+// each site remembers its own zoom
+const zoomKey = u => hostOf(u) || 'file';
+function zoomFor(u) { const i = (S.settings.zooms || {})[zoomKey(u)]; return Number.isInteger(i) && ZOOMS[i] ? i : Z1; }
 function zoom(dir) {
   const tab = active;
   if (!tab || !tab.ready || tab.isNew) return;
   tab.zoom = dir === 0 ? Z1 : Math.max(0, Math.min(ZOOMS.length - 1, tab.zoom + dir));
-  applyZoom(tab); updateToolbar();
+  const z = { ...(S.settings.zooms || {}) }, k = zoomKey(tab.url);
+  if (tab.zoom === Z1) delete z[k]; else z[k] = tab.zoom;
+  S.settings.zooms = z;
+  if (!INCOG) api.set('settings', S.settings);
+  for (const tb of tabs) if (!tb.isNew && zoomKey(tb.url) === k) { tb.zoom = tab.zoom; applyZoom(tb); }
+  updateToolbar();
   toast(`${t('zoom')}: ${Math.round(ZOOMS[tab.zoom] * 100)}%`, 1000);
 }
 
@@ -825,14 +850,24 @@ async function mainMenu() {
   if (id === 'about') toast(t('aboutText', versions.app || '1.0.0') + ` (Chromium ${versions.chrome || ''})`, 4000);
   else if (id) runCmd(id);
 }
+const adblockOffHere = tab => !tab.isNew && (S.settings.adblockOff || []).includes(hostOf(tab.url));
 async function shieldMenu() {
   const r = $('#shield').getBoundingClientRect();
+  const site = active && /^https?:/i.test(active.url) ? hostOf(active.url) : '';
   const id = await api.menu([
     { id: 'x', label: t('blockedHere', active ? active.blocked : 0), enabled: false },
     { id: 'x2', label: t('blockedTotalN', blockedTotal.toLocaleString(locale())), enabled: false },
     { sep: 1 },
+    ...(site ? [{ id: 'site', label: t('adblockSite', site), checked: !!S.settings.adblock && !adblockOffHere(active), enabled: !!S.settings.adblock }] : []),
     { id: 'toggle', label: t('adblock'), checked: !!S.settings.adblock },
   ], r.left, r.bottom + 4);
+  if (id === 'site') {
+    const off = S.settings.adblockOff || [];
+    S.settings.adblockOff = off.includes(site) ? off.filter(x => x !== site) : off.concat(site);
+    api.set('settings', S.settings);
+    updateShield();
+    if (active && active.ready) active.wv.reload();
+  }
   if (id === 'toggle') {
     S.settings.adblock = !S.settings.adblock;
     api.set('settings', S.settings);
@@ -972,8 +1007,18 @@ function renderBookmarks(body) {
   if (!S.bookmarks.length) { body.append(el('div', 'empty', t('noBookmarks'))); return; }
   for (const b of S.bookmarks) body.append(linkRow(b.url, b.title, b.favicon, hostOf(b.url), () => removeBookmark(b)));
 }
+async function openDl(how, d) { if (await api.dl(how, d.id, d.path) === 'missing') toast(t('fileMissing')); }
 function renderDownloads(body) {
   const list = [...downloads.values()].reverse();
+  if (list.some(d => d.state !== 'progressing' && d.state !== 'paused')) {
+    const tools = el('div', 'p-tools'), clr = el('button', 'btn ghost', t('clearList'));
+    clr.addEventListener('click', () => {
+      for (const d of list) if (d.state !== 'progressing' && d.state !== 'paused') downloads.delete(d.id);
+      if (!INCOG) api.dl('clear');
+      renderPanel();
+    });
+    tools.append(clr); body.append(tools);
+  }
   if (!list.length) { body.append(el('div', 'empty', t('noDownloads'))); return; }
   for (const d of list) {
     const r = el('div', 'row');
@@ -997,9 +1042,9 @@ function renderDownloads(body) {
     }
     const acts = el('div', 'acts');
     if (d.state === 'completed') {
-      acts.append(smallBtn('folder', t('showFolder'), () => api.dl('show', d.id, d.path)));
+      acts.append(smallBtn('folder', t('showFolder'), () => openDl('show', d)));
       r.title = t('open');
-      r.addEventListener('click', () => api.dl('open', d.id, d.path));
+      r.addEventListener('click', () => openDl('open', d));
     } else if (d.state === 'progressing') {
       acts.append(smallBtn('pause', t('pause'), () => api.dl('pause', d.id)), smallBtn('close', t('cancel'), () => api.dl('cancel', d.id)));
     } else if (d.state === 'paused') {
@@ -1047,7 +1092,7 @@ function renderSettings(body) {
   row(t('showBar'), toggle(S.settings.showBar, v => { set('showBar', v); renderBar(); }));
   row(t('siteResults'), toggle(S.settings.siteResults !== false, v => set('siteResults', v)), t('siteResultsHint'));
   const cb = el('button', 'btn ghost', t('clearBtn'));
-  cb.addEventListener('click', async () => { await api.clearData(); toast(t('cleared')); });
+  cb.addEventListener('click', async () => { if (!confirm(t('clearQ'))) return; await api.clearData(); if (!INCOG) downloads.clear(); toast(t('cleared')); });
   row(t('clearData'), cb, t('clearDataHint'));
   body.append(el('div', 'about', `${t('aboutText', versions.app || '1.0.0')}\nChromium ${versions.chrome || ''} · Electron ${versions.electron || ''}`));
 }
@@ -1099,6 +1144,8 @@ const CMDS = {
   hub: () => createTab('man://browser.domain/'),
   mail: () => createTab('man://mail.domain/'),
   account: () => togglePanel('account'),
+  'view-source': () => { if (active && !active.isNew && /^(https?|man):/i.test(active.url)) createTab('view-source:' + active.url); },
+  'close-window': () => window.close(),
   'report-site': () => { const d = freeSiteOf(active); if (d) createTab(`man://manstudio.domain/?report=${encodeURIComponent(d)}`); },
 };
 // the free Man Studio domain a tab is showing (e.g. "cool.fun"), or null for real websites and internal pages
@@ -1108,6 +1155,7 @@ function freeSiteOf(tab) {
   return m && !/\.domain$/i.test(m[1]) ? m[1].toLowerCase() : null;
 }
 function runCmd(c) {
+  if (!tabs.length) return;
   if (c.startsWith('tab-')) { const n = +c.slice(4); select(n === 9 ? tabs[tabs.length - 1] : tabs[n - 1]); return; }
   if (CMDS[c]) CMDS[c]();
 }
@@ -1121,6 +1169,15 @@ api.on('blocked', wcid => {
   if (tab) { tab.blocked++; if (tab === active) updateShield(); }
 });
 api.on('download', onDownload);
+api.on('popup-blocked', site => toast(t('popupBlocked', site || '?'), 2500));
+api.on('tab-crashed', wcid => {
+  const tab = tabs.find(x => x.wcid === wcid);
+  if (!tab) return;
+  tab.error = { crashed: true, url: tab.url }; tab.loading = false; tab.audible = false;
+  renderTab(tab);
+  if (tab === active) showActive();
+});
+api.on('close-cancelled', () => { if (!tabs.length) createTab(null); });
 api.on('fullscreen', on => document.body.classList.toggle('fs', !!on));
 api.on('store-changed', (k, v) => {
   S[k] = v;
@@ -1242,6 +1299,20 @@ function renderAccount(body) {
     cp.append(form);
     body.append(cp);
 
+    // delete the account
+    if (account.role !== 'dev') {
+      const da = el('details', 'acct-section');
+      da.append(el('summary', '', t('deleteAccount')), el('div', 'acct-note left', t('deleteText')));
+      const del = formOf([['pw', t('currentPassword'), 'password', 'current-password']], t('deleteBtn'), async i => {
+        const r = await api.deleteAccount(i.pw.value);
+        if (r && r.ok) { shownCode = null; accMode = 'login'; toast(t('accountDeleted'), 3000); renderPanel(); return ''; }
+        return t('err_' + ((r && r.error) || 'server'));
+      });
+      del.form.querySelector('.btn').classList.add('danger');
+      da.append(del.form);
+      body.append(da);
+    }
+
     const out = el('button', 'btn ghost', t('signOut'));
     out.addEventListener('click', async () => { await api.signOut(); toast(t('signedOut')); });
     const end = el('div', 'acct-card');
@@ -1340,6 +1411,7 @@ $('#find-prev').addEventListener('click', () => findStep(false));
 $('#find-next').addEventListener('click', () => findStep(true));
 $('#find-close').addEventListener('click', closeFind);
 $('#err-retry').addEventListener('click', () => reload(false));
+$('#err-search').addEventListener('click', () => { if (active && active.error) navigate(active, searchUrl(active.error.typed)); });
 $('#tabs').addEventListener('dragover', e => { if (dragTab) e.preventDefault(); });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
@@ -1355,6 +1427,7 @@ window.addEventListener('beforeunload', () => saveSession(true));
   S.bookmarks = init.bookmarks;
   blockedTotal = init.blockedTotal || 0;
   versions = init.versions || {};
+  for (const d of init.downloads || []) downloads.set(d.id, d);
   paintIcons();
   if (INCOG) $('#incog-badge').hidden = false;
   applyTheme();

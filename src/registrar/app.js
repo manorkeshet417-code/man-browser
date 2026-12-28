@@ -28,11 +28,12 @@ const TEXT = {
     devOnly: '.{d} belongs to Man Studio.', devPill: 'Man Studio only',
     available: '{d} is available!', register: 'Get it free', taken: '{d} is already taken', visit: 'Visit',
     invalid: 'Use 1–42 letters, numbers or dashes (no dash at the start or end).', reserved: '{d} is reserved',
+    slowDown: 'Too many new domains at once. Wait a minute and try again.',
     real: '{d} already exists on the real internet, so it can’t be a free domain.', limit: 'You already have 10 domains — that’s the limit.',
     error: 'Something went wrong. Check your internet connection.', registered: '{d} is yours!',
     mineTitle: 'My domains', none: 'No domains yet — search for one above.', edit: 'Edit', views: '{n} visits',
     keyTitle: 'Owner key (your password for your domains)',
-    keyText: 'Your domains are tied to this key. Copy it somewhere safe — if you clear browsing data you’ll need it to edit your sites again.',
+    keyText: 'Your domains are tied to this key. Man Browser remembers it on this computer. Copy it somewhere safe: you’ll need it on another computer.',
     copy: 'Copy', copied: 'Key copied', keyPh: 'Paste a saved key', useKey: 'Use this key', keyBad: 'That key is too short',
     editing: 'Editing', close: 'Close', titlePh: 'Site title', save: 'Save', saved: 'Saved — your site is live',
     saveFail: 'Could not save', delete: 'Delete domain', confirmDel: 'Delete {d}? Anyone can register it after that.',
@@ -83,11 +84,12 @@ const TEXT = {
     devOnly: 'הסיומת ‎.{d} שייכת ל-Man Studio.', devPill: 'רק Man Studio',
     available: '{d} פנוי!', register: 'לקחת בחינם', taken: '{d} כבר תפוס', visit: 'כניסה',
     invalid: 'אפשר 1–42 אותיות באנגלית, מספרים או מקפים (בלי מקף בהתחלה או בסוף).', reserved: '{d} שמור',
+    slowDown: 'יותר מדי דומיינים חדשים בבת אחת. חכו דקה ונסו שוב.',
     real: '{d} כבר קיים באינטרנט האמיתי, ולכן אי אפשר לקחת אותו.', limit: 'יש לך כבר 10 דומיינים — זה המקסימום.',
     error: 'משהו השתבש. בדקו את החיבור לאינטרנט.', registered: '{d} שלך!',
     mineTitle: 'הדומיינים שלי', none: 'עוד אין לך דומיינים — חפשו אחד למעלה.', edit: 'עריכה', views: '{n} כניסות',
     keyTitle: 'מפתח בעלים (הסיסמה לדומיינים שלך)',
-    keyText: 'הדומיינים שלך קשורים למפתח הזה. שמרו אותו במקום בטוח — אם תנקו את נתוני הגלישה תצטרכו אותו כדי לערוך שוב.',
+    keyText: 'הדומיינים שלך קשורים למפתח הזה. Man Browser זוכר אותו במחשב הזה. כדאי להעתיק אותו למקום בטוח: צריך אותו במחשב אחר.',
     copy: 'העתקה', copied: 'המפתח הועתק', keyPh: 'הדביקו מפתח שמור', useKey: 'שימוש במפתח', keyBad: 'המפתח קצר מדי',
     editing: 'עורכים את', close: 'סגירה', titlePh: 'כותרת האתר', save: 'שמירה', saved: 'נשמר — האתר באוויר',
     saveFail: 'השמירה נכשלה', delete: 'מחיקת הדומיין', confirmDel: 'למחוק את {d}? אחרי זה כל אחד יוכל לקחת אותו.',
@@ -156,16 +158,34 @@ function fillTlds() {
 }
 
 /* ---------- owner key ---------- */
+let freshKey = false;
 function getKey() {
   let k = '';
   try { k = localStorage.getItem('ms_owner_key') || ''; } catch { /* ignore */ }
   if (k.length < 20) {
+    freshKey = true;
     k = (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, '');
     try { localStorage.setItem('ms_owner_key', k); } catch { /* ignore */ }
   }
   return k;
 }
 let ownerKey = getKey();
+// Man Browser keeps a copy of the key, so clearing browsing data doesn't lose the domains
+const backupKey = () => fetch('/api/owner-key', { method: 'POST', headers: { 'x-mb': '1' }, body: ownerKey }).catch(() => {});
+async function restoreKey() {
+  if (freshKey) {
+    try {
+      const { key } = await fetch('/api/owner-key', { cache: 'no-store' }).then(r => r.json());
+      if (key && key.length >= 20) {
+        ownerKey = key;
+        try { localStorage.setItem('ms_owner_key', key); } catch { /* ignore */ }
+        $('#key').value = key;
+        return;
+      }
+    } catch { /* ignore */ }
+  }
+  backupKey();
+}
 
 /* ---------- helpers ---------- */
 async function rpc(fn, args) {
@@ -328,6 +348,7 @@ async function register(d) {
     else if (st === 'taken') setResult('bad', `<b>${esc(t('taken', { d }))}</b>`);
     else if (st === 'dev_only') setResult('bad', `<b>${esc(t('devOnly', { d: d.split('.').slice(1).join('.') }))}</b>`);
     else if (st === 'blocked') setResult('bad', `<b>${esc(t('blocked', { d }))}</b>`);
+    else if (st === 'slow_down') setResult('bad', `<span>${esc(t('slowDown'))}</span>`);
     else setResult('bad', `<span>${esc(t('invalid'))}</span>`);
   } catch { setResult('bad', `<span>${esc(t('error'))}</span>`); }
 }
@@ -461,6 +482,7 @@ async function openPage(path) {
     const r = await fetch(pageUrl(editing.domain, path) + '?noview=1', { cache: 'no-store' });
     if (!r.ok) throw new Error('http ' + r.status);
     const html = await r.text();
+    clearTimeout(saveT); saveT = null; // a retry for the old page must not run on the new one
     curPath = path;
     let title = '';
     try { title = decodeURIComponent(r.headers.get('X-Title') || ''); } catch { /* ignore */ }
@@ -525,10 +547,15 @@ async function publish(domain, title, html, keepalive, path = curPath) {
   err.code = res.error || 'http_' + r.status;
   throw err;
 }
-async function save() {
+let running = null; // the publish that is on its way
+function save() {
+  if (saving) { pending = true; return running; }
+  running = saveNow();
+  return running;
+}
+async function saveNow() {
   if (!editing) return;
-  clearTimeout(saveT);
-  if (saving) { pending = true; return; }
+  clearTimeout(saveT); saveT = null;
   saving = true;
   const title = $('#ed-title').value, html = getCode();
   const size = byteSize(html);
@@ -549,7 +576,7 @@ async function save() {
     saveT = setTimeout(save, 5000); // network problem: try again
   } finally {
     saving = false;
-    if (pending) { pending = false; save(); }
+    if (pending) { pending = false; await saveNow(); }
   }
 }
 $('#mode-builder').onclick = () => {
@@ -661,6 +688,7 @@ $('#use-key').onclick = () => {
   ownerKey = k;
   try { localStorage.setItem('ms_owner_key', k); } catch { /* ignore */ }
   $('#key').value = k; $('#key-in').value = '';
+  backupKey();
   loadMine();
 };
 
@@ -744,7 +772,7 @@ $('#remove-form').addEventListener('submit', e => {
 /* ---------- start ---------- */
 $('#search').addEventListener('submit', e => { e.preventDefault(); check(); });
 applyLang();
-loadMine();
+restoreKey().then(loadMine);
 loadRecent();
 (async () => {
   try { account = await fetch('/api/account', { cache: 'no-store' }).then(r => r.json()); } catch { account = null; }

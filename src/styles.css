@@ -284,3 +284,6 @@ html[dir="rtl"] #panel > header { padding: 14px 18px 8px 12px; }
 
 /* fullscreen video / F11 */
 body.fs #titlebar, body.fs #toolbar, body.fs #bookmarks-bar { display: none; }
+
+.btn.danger { background: #c62828; color: #fff; }
+.err-btns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }

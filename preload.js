@@ -1,7 +1,8 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 
-const CHANNELS = ['cmd', 'open-tab', 'search', 'blocked', 'download', 'store-changed', 'fullscreen', 'update-ready', 'account-changed', 'mail-unread'];
+const CHANNELS = ['cmd', 'open-tab', 'search', 'blocked', 'download', 'store-changed', 'fullscreen', 'update-ready', 'account-changed', 'mail-unread',
+  'popup-blocked', 'tab-crashed', 'close-cancelled'];
 
 contextBridge.exposeInMainWorld('mb', {
   init: () => ipcRenderer.invoke('init'),
@@ -17,7 +18,7 @@ contextBridge.exposeInMainWorld('mb', {
   suggest: q => ipcRenderer.invoke('suggest', q),
   topSites: () => ipcRenderer.invoke('top-sites'),
   session: urls => ipcRenderer.send('session', urls),
-  dl: (action, id, p) => ipcRenderer.send('dl', action, id, p),
+  dl: (action, id, p) => ipcRenderer.invoke('dl', action, id, p),
   newWindow: incog => ipcRenderer.send('new-window', incog),
   fullscreen: () => ipcRenderer.send('fullscreen'),
   clearData: () => ipcRenderer.invoke('clear-data'),
@@ -31,6 +32,7 @@ contextBridge.exposeInMainWorld('mb', {
   resetPassword: (username, code, password) => ipcRenderer.invoke('account:reset', username, code, password),
   newRecoveryCode: () => ipcRenderer.invoke('account:recovery-new'),
   changePassword: (oldPassword, newPassword) => ipcRenderer.invoke('account:change-password', oldPassword, newPassword),
+  deleteAccount: password => ipcRenderer.invoke('account:delete', password),
   mailUnread: () => ipcRenderer.invoke('mail:unread'),
   manSearch: q => ipcRenderer.invoke('man-search', q),
 });
